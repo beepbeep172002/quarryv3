@@ -24,6 +24,9 @@ interface RulesForm {
   min_daily_wage: string;
   default_shift_id: string;
   odd_punch_mode: 'review' | 'first_last';
+  /** Empty = rule off. */
+  late_grace_minutes: string;
+  early_out_grace_minutes: string;
 }
 
 interface ShiftForm {
@@ -64,7 +67,16 @@ function rulesForm(row: WfSettingsRow): RulesForm {
     min_daily_wage: String(row.min_daily_wage),
     default_shift_id: row.default_shift_id ?? '',
     odd_punch_mode: row.odd_punch_mode === 'first_last' ? 'first_last' : 'review',
+    late_grace_minutes: row.late_grace_minutes == null ? '' : String(row.late_grace_minutes),
+    early_out_grace_minutes: row.early_out_grace_minutes == null ? '' : String(row.early_out_grace_minutes),
   };
+}
+
+/** Empty = off; otherwise whole minutes 1-240. */
+function graceValue(value: string): number | null | 'invalid' {
+  if (!value.trim()) return null;
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 1 && minutes <= 240 ? minutes : 'invalid';
 }
 
 function shiftForm(row?: WfShiftRow): ShiftForm {
@@ -141,6 +153,10 @@ export default function WorkforceSettings({ canManage }: Props) {
     const dedupe = Math.round(parseAmount(form.punch_dedupe_minutes));
     if (!form.nd_start || !form.nd_end) return setError('Enter the night differential window.');
     if (dedupe > 120) return setError('Duplicate-tap window must be 120 minutes or less.');
+    const hasLateRule = 'late_grace_minutes' in settings;
+    const lateGrace = graceValue(form.late_grace_minutes);
+    const earlyGrace = graceValue(form.early_out_grace_minutes);
+    if (hasLateRule && (lateGrace === 'invalid' || earlyGrace === 'invalid')) return setError('Late and early-out minutes must be whole minutes from 1 to 240, or empty to turn the rule off.');
     setSavingRules(true);
     setError('');
     setNotice('');
@@ -157,6 +173,8 @@ export default function WorkforceSettings({ canManage }: Props) {
         default_shift_id: form.default_shift_id || null,
         // Only once the column exists (2026-11-15 migration).
         ...('odd_punch_mode' in settings ? { odd_punch_mode: form.odd_punch_mode } : {}),
+        // Only once the columns exist (2026-12-04 migration).
+        ...(hasLateRule ? { late_grace_minutes: lateGrace as number | null, early_out_grace_minutes: earlyGrace as number | null } : {}),
       })
       .eq('id', settings.id)
       .select('*');
@@ -300,8 +318,25 @@ export default function WorkforceSettings({ canManage }: Props) {
                       </select>
                     </Field>
                   )}
+                  {'late_grace_minutes' in (settings ?? {}) && (
+                    <>
+                      <Field label="Late If In After" helper="Minutes · empty = off">
+                        <div className="relative">
+                          <input type="number" min="1" max="240" step="1" value={form.late_grace_minutes} onChange={event => updateRules('late_grace_minutes', event.target.value)} className="input pr-24" placeholder="Off" disabled={disabled} />
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">min = −1 hr</span>
+                        </div>
+                      </Field>
+                      <Field label="Early Out If Before" helper="Minutes · empty = off">
+                        <div className="relative">
+                          <input type="number" min="1" max="240" step="1" value={form.early_out_grace_minutes} onChange={event => updateRules('early_out_grace_minutes', event.target.value)} className="input pr-24" placeholder="Off" disabled={disabled} />
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">min = −1 hr</span>
+                        </div>
+                      </Field>
+                    </>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500">
+                  {'late_grace_minutes' in (settings ?? {}) && 'Late / early out: coming in that many minutes or more after the shift start, or leaving that many minutes or more before its end, takes 1 hour of pay off (each hour started if over an hour). Daily-pay full days only; a timecard override clears it. '}
                   Regular holidays are paid 100% to daily workers who worked at least one day in the period; working on a regular holiday also earns the day (200%).
                   The minimum wage default (₱{money(600)}) is the Tarlac non-agriculture rate under Wage Order RBIII-26. Update it when a new wage order takes effect.
                 </p>

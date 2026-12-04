@@ -15,6 +15,10 @@ export interface PayRules {
   punchDedupeMinutes: number;
   minDailyWage: number;
   oddPunchMode: OddPunchMode;
+  /** Late when the first punch is this many minutes or more after the shift start. null = rule off. */
+  lateGraceMinutes: number | null;
+  /** Early out when the last punch is this many minutes or more before the shift end. null = rule off. */
+  earlyOutGraceMinutes: number | null;
 }
 
 export interface ShiftRule {
@@ -68,6 +72,8 @@ export const DEFAULT_PAY_RULES: PayRules = {
   punchDedupeMinutes: 5,
   minDailyWage: 600,
   oddPunchMode: 'review',
+  lateGraceMinutes: null,
+  earlyOutGraceMinutes: null,
 };
 
 export const LAW_OT_MULTIPLIER = 1.25;
@@ -84,6 +90,9 @@ export function rulesFromSettingsRow(row: {
   ot_multiplier: number; nd_rate: number; nd_start: string; nd_end: string;
   special_holiday_premium: number; punch_dedupe_minutes: number; min_daily_wage: number;
   odd_punch_mode?: string | null;
+  /** Missing until the 2026-12-04 migration is run (rule off). */
+  late_grace_minutes?: number | null;
+  early_out_grace_minutes?: number | null;
 } | null | undefined): PayRules {
   if (!row) return DEFAULT_PAY_RULES;
   return {
@@ -95,7 +104,15 @@ export function rulesFromSettingsRow(row: {
     punchDedupeMinutes: Number(row.punch_dedupe_minutes),
     minDailyWage: Number(row.min_daily_wage),
     oddPunchMode: row.odd_punch_mode === 'first_last' ? 'first_last' : 'review',
+    lateGraceMinutes: graceOrNull(row.late_grace_minutes),
+    earlyOutGraceMinutes: graceOrNull(row.early_out_grace_minutes),
   };
+}
+
+function graceOrNull(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const minutes = Number(value);
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
 }
 
 export function shiftFromRow(row: {

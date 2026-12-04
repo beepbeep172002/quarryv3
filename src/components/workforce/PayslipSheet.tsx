@@ -65,6 +65,7 @@ export default function PayslipSheet({ dateFrom, dateTo, lines, caBalanceAfter, 
               <Row label="O.T PAY" value={money(line.otPay)} />
               <Row label="NIGHT DIF PAY" value={money(line.ndPay)} />
               <Row label="HOLIDAY PAY" value={money(line.holidayPay)} />
+              {line.lateDeduction > 0 && <Row label={`LATE/EARLY OUT (${qty(line.lateHours)} HR)`} value={`-${money(line.lateDeduction)}`} />}
               <Row label="TOTAL SALARY" value={money(line.grossPay)} strong divider />
               <Row label="DEDUCTIONS" value={money(line.totalDeductions)} />
               {line.caDeduction > 0 && <Row label="· C.A (VALE)" value={money(line.caDeduction)} />}

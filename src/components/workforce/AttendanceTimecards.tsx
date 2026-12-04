@@ -147,14 +147,14 @@ export default function AttendanceTimecards({ canAdjust, canViewRates, range, on
 
   function handleExport() {
     if (!range) return;
-    const headers = ['Biometric ID', 'Name', ...dates.map(date => `${date} days`), ...dates.map(date => `${date} OT`), 'NO. OF DAYS', 'NO. OT', 'NIGHT DIFF', 'REG HOLIDAY', 'SPECIAL HOLIDAY', 'EXCEPTIONS', 'LATE MINUTES'];
+    const headers = ['Biometric ID', 'Name', ...dates.map(date => `${date} days`), ...dates.map(date => `${date} OT`), 'NO. OF DAYS', 'NO. OT', 'NIGHT DIFF', 'REG HOLIDAY', 'SPECIAL HOLIDAY', 'EXCEPTIONS', 'LATE MINUTES', 'LATE/EARLY OUT HRS'];
     const csvRows = rows.map(({ employee, card }) => [
       employee.biometric_id,
       employee.full_name,
       ...card.days.map(day => day.daysCredit),
       ...card.days.map(day => day.otHours),
       card.summary.days, card.summary.otHours, card.summary.ndHours, card.summary.regHolidays,
-      card.summary.specialHolidaysWorked, card.summary.exceptions, card.summary.lateMinutes,
+      card.summary.specialHolidaysWorked, card.summary.exceptions, card.summary.lateMinutes, card.summary.lateHours,
     ]);
     downloadTextFile(`attendance-${range.dateFrom}-to-${range.dateTo}.csv`, [headers, ...csvRows].map(row => row.map(csvEscape).join(',')).join('\n'), 'text/csv;charset=utf-8');
   }
@@ -193,7 +193,7 @@ export default function AttendanceTimecards({ canAdjust, canViewRates, range, on
               <input type="checkbox" checked={exceptionsOnly} onChange={event => setExceptionsOnly(event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-amber-500" />
               Exceptions only
             </label>
-            <p className="text-xs text-slate-400">Cell: day credit, +OT hours. Amber = needs review. Violet = overridden.</p>
+            <p className="text-xs text-slate-400">Cell: day credit, +OT hours. Amber = needs review. Violet = overridden. Red dot = late / early out.</p>
           </div>
         </div>
 
@@ -219,6 +219,7 @@ export default function AttendanceTimecards({ canAdjust, canViewRates, range, on
                   <th className="px-2 py-2 text-right">Night Diff</th>
                   <th className="px-2 py-2 text-right">Reg Holiday</th>
                   <th className="px-2 py-2 text-right">Special Holiday</th>
+                  <th className="px-2 py-2 text-right" title="Late / early-out hours taken off in payroll">Late Hrs</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -255,6 +256,7 @@ export default function AttendanceTimecards({ canAdjust, canViewRates, range, on
                             >
                               {unresolved && <AlertTriangle size={11} />}
                               {label || '·'}
+                              {day.lateHours > 0 && <span title={`Late / early out: −${qty(day.lateHours)} h`} className="ml-0.5 h-1.5 w-1.5 rounded-full bg-rose-500" />}
                             </button>
                           </td>
                         );
@@ -264,6 +266,7 @@ export default function AttendanceTimecards({ canAdjust, canViewRates, range, on
                       <td className="px-2 py-2 text-right tabular-nums text-violet-700">{qty(card.summary.ndHours)}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{qty(card.summary.regHolidays)}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{qty(card.summary.specialHolidaysWorked)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums text-rose-600">{card.summary.lateHours ? `−${qty(card.summary.lateHours)}` : <span className="text-slate-300">—</span>}</td>
                     </tr>
                   );
                 })}

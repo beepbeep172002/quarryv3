@@ -111,6 +111,9 @@ export type WfSettingsRow = {
   default_shift_id: string | null;
   /** Missing until the 2026-11-15 migration is run. */
   odd_punch_mode?: 'review' | 'first_last';
+  /** Missing until the 2026-12-04 migration is run. NULL = rule off. */
+  late_grace_minutes?: number | null;
+  early_out_grace_minutes?: number | null;
   updated_by: string | null;
   created_at: string;
   updated_at: string;
@@ -263,6 +266,9 @@ export type WfPayrollLineRow = {
   gross_pay: number;
   ca_deduction: number;
   charge_deduction: number;
+  /** Missing until the 2026-12-04 migration is run. */
+  late_hours?: number;
+  late_deduction?: number;
   sss: number;
   philhealth: number;
   pagibig: number;
