@@ -1,0 +1,42 @@
+-- Read-only: shows which migrations from July onward are already applied.
+-- Paste into Supabase SQL Editor and Run. "MISSING" rows still need to be run, in the order shown.
+SELECT migration, CASE WHEN applied THEN 'ok' ELSE 'MISSING - run this' END AS status
+FROM (VALUES
+  ('20260711090000_add_fuel_management_module', to_regclass('public.fuel_purchases') IS NOT NULL),
+  ('20260714090000_add_expenses_edit_access', EXISTS (SELECT 1 FROM public.sys_activity WHERE code = 'EXPENSES_EDIT')),
+  ('20260715090000_add_hauler_offset_ledger', to_regprocedure('public.void_hauler_offset_entry(uuid,text)') IS NOT NULL OR EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'void_hauler_offset_entry')),
+  ('20260723090000_align_daily_ledger_rls_with_access_control', EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'transactions' AND policyname = 'Users with Daily Ledger Edit can update transactions')),
+  ('20260724090000_add_customer_credit_ledger', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'get_customer_credit_ledger')),
+  ('20260724093000_fix_customer_credit_balance_exclusion', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'get_customer_credit_balance' AND prosrc ILIKE '%IS DISTINCT FROM%')),
+  ('20260725100000_add_delivery_fee_and_credit_settlements', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'transactions' AND column_name = 'delivery_fee')),
+  ('20260811090000_add_company_equipment_fuel_targets', to_regclass('public.company_equipment') IS NOT NULL),
+  ('20260811103000_add_stone_crusher_operations', to_regclass('public.stone_crusher_daily_entries') IS NOT NULL),
+  ('20260812090000_add_customer_duplicate_merge_tools', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'merge_duplicate_customers')),
+  ('20260812090000_rename_offset_ledger_to_accounts_ledger', EXISTS (SELECT 1 FROM public.sys_module WHERE code = 'HAULER_OFFSET_LEDGER' AND name = 'Accounts Ledger')),
+  ('20260813090000_add_user_group_crud_rpcs', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'create_user_group')),
+  ('20260813103000_allow_dynamic_user_group_assignment', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'assign_user_group')),
+  ('20260819090000_add_stone_crusher_measured_volumes', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'stone_crusher_daily_entries' AND column_name = 'total_volume_cbm')),
+  ('20260819100000_add_sand_washing_operations', to_regclass('public.sand_washing_daily_entries') IS NOT NULL),
+  ('20260819110000_add_quarry_site_operations', to_regclass('public.quarry_site_daily_entries') IS NOT NULL),
+  ('20260826090000_harden_phase_two_workflows', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'source_table')),
+  ('20260826110000_repair_assign_user_group_rpc (same check as 0813103000)', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'validate_app_user_role')),
+  ('20260903100000_add_wobbler_operations', to_regclass('public.wobbler_daily_entries') IS NOT NULL),
+  ('20260916090000_add_immutable_transaction_time', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'transactions' AND column_name = 'transaction_time')),
+  ('20260916100000_add_rounded_mixed_waste_product', EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sand_washing_daily_entries_waste_product_check' AND pg_get_constraintdef(oid) ILIKE '%Rounded Mixed%')),
+  ('20260916110000_automate_stone_crusher_product_volumes', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'calculate_stone_crusher_product_volumes')),
+  ('20260917100000_add_operations_dashboard_access', EXISTS (SELECT 1 FROM public.sys_sub_module WHERE code = 'OPERATIONS_DASHBOARD')),
+  ('20260925100000_block_posting_reversed_fuel_purchases', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'post_fuel_purchase_to_expenses' AND prosrc ILIKE '%was reversed and can no longer be posted%')),
+  ('20260925110000_harden_fuel_entry_guards', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'guard_fuel_entry_dates')),
+  ('20261007100000_add_fuel_purchase_issuance_edit', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'update_fuel_purchase')),
+  ('20261019100000_allow_negative_customer_credit_balances', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'create_customer_credit_entry' AND prosrc NOT ILIKE '%Insufficient customer credit%')),
+  ('20261019110000_add_paged_ledgers_and_reconciliation', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'get_customer_page')),
+  ('20261019120000_add_daily_sales_insights', EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'get_daily_sales_insights')),
+  ('20261019130000_add_dashboard_date_range', to_regprocedure('public.get_sales_dashboard(date,date)') IS NOT NULL),
+  ('20261029100000_add_workforce_module', to_regclass('public.wf_settings') IS NOT NULL),
+  ('20261030100000_workforce_default_shift', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wf_settings' AND column_name = 'default_shift_id')),
+  ('20261107100000_add_fuel_suppliers', to_regclass('public.fuel_suppliers') IS NOT NULL),
+  ('20261115100000_workforce_charges_and_shift_schedule', to_regclass('public.wf_employee_shifts') IS NOT NULL AND to_regclass('public.wf_charge_entries') IS NOT NULL),
+  ('20261120100000_workforce_departments_positions', to_regclass('public.wf_departments') IS NOT NULL AND to_regclass('public.wf_positions') IS NOT NULL),
+  ('20261204100000_workforce_late_early_out', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wf_payroll_lines' AND column_name = 'late_deduction'))
+) AS checks(migration, applied)
+ORDER BY migration;

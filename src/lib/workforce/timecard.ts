@@ -19,6 +19,8 @@ export interface DayValues {
   daysCredit: number;
   otHours: number;
   ndHours: number;
+  /** Hours taken off for coming in late or going out early (whole hours, see lateUndertimeHours). */
+  lateHours: number;
 }
 
 export interface DayResult extends DayValues {
@@ -45,6 +47,8 @@ export interface TimecardSummary {
   specialHolidaysWorked: number;
   exceptions: number;
   lateMinutes: number;
+  /** Late / early-out hours to deduct in payroll. */
+  lateHours: number;
   daysPresent: number;
 }
 
@@ -228,23 +232,43 @@ export function computeFromFirstLast(first: number, last: number, employee: Empl
   // ND counts whole hours only: from 21:00, the first hour is credited at 22:00 (client note).
   const ndHours = workedMinutes > 0 ? Math.floor(nightMinutes(effectiveStart, last, rules) / 60) : 0;
 
+  // Late / early out only on a full day of a daily worker: a half day is already paid as half.
+  const lateHours = employee.payType === 'daily' && daysCredit === 1
+    ? lateUndertimeHours(first - shiftStart, shiftEnd - last, rules)
+    : 0;
+
   return {
-    values: { daysCredit, otHours, ndHours },
+    values: { daysCredit, otHours, ndHours, lateHours },
     workedMinutes,
     lateMinutes: Math.max(0, first - shiftStart),
   };
 }
 
+/**
+ * Client rule (Nov 27): first punch `lateGraceMinutes` or more after the shift start, or last punch
+ * `earlyOutGraceMinutes` or more before the shift end, takes 1 hour off the hours worked.
+ * Lateness over an hour takes the hours started (1h 20m late = 2 hours), so it never pays more
+ * than the time actually worked.
+ */
+export function lateUndertimeHours(lateMinutes: number, earlyOutMinutes: number, rules: Pick<PayRules, 'lateGraceMinutes' | 'earlyOutGraceMinutes'>): number {
+  let hours = 0;
+  if (rules.lateGraceMinutes !== null && lateMinutes > 0 && lateMinutes >= rules.lateGraceMinutes) hours += Math.ceil(lateMinutes / 60);
+  if (rules.earlyOutGraceMinutes !== null && earlyOutMinutes > 0 && earlyOutMinutes >= rules.earlyOutGraceMinutes) hours += Math.ceil(earlyOutMinutes / 60);
+  return Math.min(hours, 8);
+}
+
+/** A manager's override replaces the day, so the late / early-out hours are cleared with it. */
 function applyOverride(values: DayValues, override: TimecardOverride | null): DayValues {
   if (!override) return values;
   return {
     daysCredit: override.daysCredit ?? values.daysCredit,
     otHours: override.otHours ?? values.otHours,
     ndHours: override.ndHours ?? values.ndHours,
+    lateHours: 0,
   };
 }
 
-const ZERO: DayValues = { daysCredit: 0, otHours: 0, ndHours: 0 };
+const ZERO: DayValues = { daysCredit: 0, otHours: 0, ndHours: 0, lateHours: 0 };
 
 /** One employee, one work date. `punchMinutes` must already be deduplicated and sorted. */
 export function computeDay(input: {
@@ -348,6 +372,7 @@ export function summarizeTimecard(days: DayResult[], employee: EmployeeRule, dat
     specialHolidaysWorked: sum(day => (day.holiday?.type === 'special' ? day.daysCredit : 0)),
     exceptions: days.filter(isUnresolvedException).length,
     lateMinutes: days.reduce((total, day) => total + day.lateMinutes, 0),
+    lateHours: isFixed ? 0 : sum(day => day.lateHours),
     daysPresent: credited.length,
   };
 }

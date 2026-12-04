@@ -22,6 +22,7 @@ const BASE: PayInputs = {
   ndHours: 3,
   regHolidays: 1,
   specialHolidaysWorked: 1,
+  lateHours: 0,
   caDeduction: 500,
   chargeDeduction: 0,
   sss: 0,
@@ -38,6 +39,7 @@ describe('payroll engine (client Salary.xlsx formulas)', () => {
       otPay: 381.25, // 5 x 76.25 x 1.00
       ndPay: 22.88, // 3 x 76.25 x 0.10 = 22.875
       holidayPay: 793, // 610 + 610 x 0.30
+      lateDeduction: 0,
       grossPay: 4857.13,
       totalDeductions: 500,
       netPay: 4357.13,
@@ -188,5 +190,34 @@ describe('next payroll period', () => {
 
   it('defaults to the 7 days ending today without history', () => {
     expect(nextPeriodRange(null, '2026-10-29')).toEqual({ dateFrom: '2026-10-23', dateTo: '2026-10-29' });
+  });
+});
+
+describe('late / early-out deduction', () => {
+  it('takes late hours x rate per hour off the total salary (Jeffrey: 8 days at 700, 1 late hour)', () => {
+    const pay = computePay({ ...BASE, dailyRate: 700, days: 8, otHours: 1, ndHours: 0, regHolidays: 0, specialHolidaysWorked: 0, lateHours: 1, caDeduction: 0 }, DEFAULT_PAY_RULES);
+    expect(pay.lateDeduction).toBe(87.5);
+    expect(pay.grossPay).toBe(5600 + 87.5 - 87.5);
+    expect(pay.netPay).toBe(5600);
+  });
+
+  it('ignores negative late hours', () => {
+    expect(computePay({ ...BASE, lateHours: -3 }, DEFAULT_PAY_RULES).lateDeduction).toBe(0);
+  });
+
+  it('round-trips through the save payload and tolerates rows saved before the rule', () => {
+    const line = buildPayrollLine({
+      employeeId: 'e', employeeName: 'E', biometricId: '1', payType: 'daily', dailyRate: 800,
+      summary: { days: 5, otHours: 0, ndHours: 0, regHolidays: 0, specialHolidaysWorked: 0, lateHours: 2 },
+      caBalance: 0, caPerPayroll: 0, rules: DEFAULT_PAY_RULES,
+    });
+    expect(line.lateDeduction).toBe(200);
+    const saved = { ...toSavePayload([line])[0], ca_deduction: 0 };
+    expect(saved).toMatchObject({ late_hours: 2, late_deduction: 200, gross_pay: 3800 });
+    expect(fromSavedLine(saved)).toMatchObject({ lateHours: 2, lateDeduction: 200, grossPay: 3800 });
+    const legacy: Record<string, unknown> = { ...saved };
+    delete legacy.late_hours;
+    delete legacy.late_deduction;
+    expect(fromSavedLine(legacy as Parameters<typeof fromSavedLine>[0])).toMatchObject({ lateHours: 0, lateDeduction: 0 });
   });
 });

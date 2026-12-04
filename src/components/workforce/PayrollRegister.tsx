@@ -265,17 +265,17 @@ export default function PayrollRegister({ period, canManage, canLock, canUnlock,
 
   function handleExport() {
     const headers = [
-      'Biometric ID', 'Name', 'Pay Type', 'Days', 'OT Hrs', 'Night Dif Hrs', 'Reg. Holiday', 'Spe. Holiday', 'Rate', 'Rate per Hr',
-      'Weekly Pay', 'O.T Pay', 'Night Dif Pay', 'Holiday Pay', 'Total Salary', 'C.A', 'Charges', 'SSS', 'PhilHealth', 'Pag-IBIG', 'Other',
+      'Biometric ID', 'Name', 'Pay Type', 'Days', 'OT Hrs', 'Night Dif Hrs', 'Reg. Holiday', 'Spe. Holiday', 'Late/Early Out Hrs', 'Rate', 'Rate per Hr',
+      'Weekly Pay', 'O.T Pay', 'Night Dif Pay', 'Holiday Pay', 'Late/Early Out', 'Total Salary', 'C.A', 'Charges', 'SSS', 'PhilHealth', 'Pag-IBIG', 'Other',
       'Total Deductions', 'Net Salary', 'C.A Balance', 'Charges Balance', 'Remarks',
     ];
     const rows = lines.map(line => [
-      line.biometricId, line.employeeName, line.payType, line.days, line.otHours, line.ndHours, line.regHolidays, line.specialHolidaysWorked,
-      line.dailyRate, line.hourlyRate, line.basicPay, line.otPay, line.ndPay, line.holidayPay, line.grossPay, line.caDeduction, line.chargeDeduction, line.sss,
+      line.biometricId, line.employeeName, line.payType, line.days, line.otHours, line.ndHours, line.regHolidays, line.specialHolidaysWorked, line.lateHours,
+      line.dailyRate, line.hourlyRate, line.basicPay, line.otPay, line.ndPay, line.holidayPay, -line.lateDeduction, line.grossPay, line.caDeduction, line.chargeDeduction, line.sss,
       line.philhealth, line.pagibig, line.otherDeductions, line.totalDeductions, line.netPay, caBalanceAfter.get(line.employeeId) ?? 0,
       chargeBalanceAfter.get(line.employeeId) ?? 0, line.remarks,
     ]);
-    const totalRow = ['', 'TOTAL', '', '', '', '', '', '', '', '', totals.basicPay, totals.otPay, totals.ndPay, totals.holidayPay, totals.grossPay, '', '', '', '', '', '', totals.totalDeductions, totals.netPay, '', '', ''];
+    const totalRow = ['', 'TOTAL', '', '', '', '', '', '', '', '', '', totals.basicPay, totals.otPay, totals.ndPay, totals.holidayPay, -totals.lateDeduction, totals.grossPay, '', '', '', '', '', '', totals.totalDeductions, totals.netPay, '', '', ''];
     downloadTextFile(`payroll-${period.date_from}-to-${period.date_to}.csv`, [headers, ...rows, totalRow].map(row => row.map(csvEscape).join(',')).join('\n'), 'text/csv;charset=utf-8');
   }
 

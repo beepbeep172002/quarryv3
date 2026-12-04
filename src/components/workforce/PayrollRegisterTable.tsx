@@ -5,7 +5,7 @@ import { money, qty } from '../../lib/workforce/format';
 import type { PayInputs, PayrollLine } from '../../lib/workforce/payroll';
 import { Badge } from './WorkforceUi';
 
-export type EditableKey = keyof Pick<PayInputs, 'days' | 'otHours' | 'ndHours' | 'regHolidays' | 'specialHolidaysWorked' | 'caDeduction' | 'chargeDeduction' | 'sss' | 'philhealth' | 'pagibig' | 'otherDeductions'>;
+export type EditableKey = keyof Pick<PayInputs, 'days' | 'otHours' | 'ndHours' | 'regHolidays' | 'specialHolidaysWorked' | 'lateHours' | 'caDeduction' | 'chargeDeduction' | 'sss' | 'philhealth' | 'pagibig' | 'otherDeductions'>;
 
 interface FieldDef { key: EditableKey; label: string; step: string; unit?: string }
 
@@ -15,6 +15,7 @@ const ATTENDANCE: FieldDef[] = [
   { key: 'ndHours', label: 'Night differential', step: '0.5', unit: 'hrs' },
   { key: 'regHolidays', label: 'Regular holidays', step: '1', unit: 'days' },
   { key: 'specialHolidaysWorked', label: 'Special holidays worked', step: '0.5', unit: 'days' },
+  { key: 'lateHours', label: 'Late / early out', step: '1', unit: 'hrs' },
 ];
 
 const DEDUCTIONS: FieldDef[] = [
@@ -35,7 +36,7 @@ interface Props {
   employeesById: Map<string, WfEmployeeRow>;
   caBalances: Map<string, number>;
   chargeBalances: Map<string, number>;
-  totals: { basicPay: number; otPay: number; ndPay: number; holidayPay: number; grossPay: number; totalDeductions: number; netPay: number };
+  totals: { basicPay: number; otPay: number; ndPay: number; holidayPay: number; lateDeduction: number; grossPay: number; totalDeductions: number; netPay: number };
   lineWarnings: (line: PayrollLine) => { tone: 'red' | 'amber'; text: string }[];
   updateLine: (employeeId: string, key: EditableKey | 'remarks', value: string) => void;
 }
@@ -148,6 +149,7 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
               <th className="px-3 py-2.5 text-right">Days</th>
               <th className="px-3 py-2.5 text-right">OT hrs</th>
               <th className="px-3 py-2.5 text-right">ND hrs</th>
+              <th className="px-3 py-2.5 text-right" title="Late / early-out hours taken off">Late hrs</th>
               <th className="px-3 py-2.5 text-right">Gross</th>
               <th className="px-3 py-2.5 text-right">Deductions</th>
               <th className="px-4 py-2.5 text-right">Net Pay</th>
@@ -155,7 +157,7 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
           </thead>
           <tbody>
             {visible.length === 0 && (
-              <tr><td colSpan={9} className="py-12 text-center text-sm text-slate-400">No employees match.</td></tr>
+              <tr><td colSpan={10} className="py-12 text-center text-sm text-slate-400">No employees match.</td></tr>
             )}
             {visible.map(line => {
               const isOpen = open.has(line.employeeId);
@@ -184,6 +186,7 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
                     <td className="px-3 py-3 text-right text-slate-700"><Quantity value={line.days} /></td>
                     <td className="px-3 py-3 text-right text-slate-700"><Quantity value={line.otHours} /></td>
                     <td className="px-3 py-3 text-right text-slate-700"><Quantity value={line.ndHours} /></td>
+                    <td className="px-3 py-3 text-right text-rose-600">{line.lateHours ? <span className="tabular-nums">−{qty(line.lateHours)}</span> : <span className="text-slate-300">—</span>}</td>
                     <td className="px-3 py-3 text-right font-semibold tabular-nums text-sky-700">{money(line.grossPay)}</td>
                     <td className="px-3 py-3 text-right text-amber-700">{line.totalDeductions ? <span className="tabular-nums">−{money(line.totalDeductions)}</span> : <span className="text-slate-300">—</span>}</td>
                     <td className={`px-4 py-3 text-right text-base font-bold tabular-nums ${line.netPay < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{money(line.netPay)}</td>
@@ -192,7 +195,7 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
                   {isOpen && (
                     <tr className="border-b-2 border-emerald-200 bg-emerald-50/70">
                       <td className="shadow-[inset_4px_0_0_#10b981]" />
-                      <td colSpan={8} className="px-3 pb-5 pt-1">
+                      <td colSpan={9} className="px-3 pb-5 pt-1">
                         <div className="grid gap-4 lg:grid-cols-3">
                           <section className="rounded-xl border border-slate-200 bg-white p-4">
                             <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Attendance</h4>
@@ -239,6 +242,9 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
                               <SummaryRow label={`OT pay (${qty(line.otHours)} hrs × ${money(line.hourlyRate)})`} value={line.otPay} />
                               <SummaryRow label="Night differential" value={line.ndPay} />
                               <SummaryRow label="Holiday pay" value={line.holidayPay} />
+                              {line.lateDeduction > 0 && (
+                                <div className="flex justify-between gap-3 text-rose-600"><dt>Late / early out ({qty(line.lateHours)} hrs × {money(line.hourlyRate)})</dt><dd className="tabular-nums">−{money(line.lateDeduction)}</dd></div>
+                              )}
                               <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-sky-700"><dt>Gross</dt><dd className="tabular-nums">{money(line.grossPay)}</dd></div>
                               <div className="flex justify-between text-amber-700"><dt>Less deductions</dt><dd className="tabular-nums">−{money(line.totalDeductions)}</dd></div>
                             </dl>
@@ -269,6 +275,7 @@ export default function PayrollRegisterTable({ lines, editable, isDraft, employe
               <td className="px-3 py-3 text-right tabular-nums">{qty(lines.reduce((sum, line) => sum + line.days, 0))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{qty(lines.reduce((sum, line) => sum + line.otHours, 0))}</td>
               <td className="px-3 py-3 text-right tabular-nums">{qty(lines.reduce((sum, line) => sum + line.ndHours, 0))}</td>
+              <td className="px-3 py-3 text-right tabular-nums text-rose-600">{totals.lateDeduction ? `−${qty(lines.reduce((sum, line) => sum + line.lateHours, 0))}` : ''}</td>
               <td className="px-3 py-3 text-right tabular-nums text-sky-700">{money(totals.grossPay)}</td>
               <td className="px-3 py-3 text-right tabular-nums text-amber-700">−{money(totals.totalDeductions)}</td>
               <td className="px-4 py-3 text-right text-base tabular-nums text-emerald-700">{money(totals.netPay)}</td>

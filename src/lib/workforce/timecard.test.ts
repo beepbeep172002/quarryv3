@@ -7,6 +7,7 @@ import {
   minutesToLabel,
   nightMinutes,
   parsePunchTimestamp,
+  lateUndertimeHours,
   roundOtHours,
   shiftOnDate,
 } from './timecard';
@@ -309,5 +310,78 @@ describe('period summary', () => {
   it('gives fixed-pay staff every calendar day and no OT or regular holiday', () => {
     const summary = period({ ...WORKER, payType: 'fixed' }, ['2026-10-01 06:47', '2026-10-01 19:11']);
     expect(summary).toMatchObject({ days: 7, otHours: 0, regHolidays: 0 });
+  });
+});
+
+describe('late and early-out rule (client note, Nov 27)', () => {
+  const RULE = { ...DEFAULT_PAY_RULES, lateGraceMinutes: 10, earlyOutGraceMinutes: 10 };
+  const withRule = (punches: string[], employee: EmployeeRule = WORKER) => computeTimecard({
+    employee,
+    // A time before noon on a night shift is the next morning.
+    punches: punches.map(time => (employee.shift?.crossesMidnight && time < '12:00' ? `2026-10-06 ${time}` : `2026-10-05 ${time}`)),
+    dateFrom: '2026-10-05',
+    dateTo: '2026-10-05',
+    rules: RULE,
+    holidays: [],
+    overrides: [],
+  });
+
+  it.each([
+    { punches: ['07:15', '16:00'], late: 1, note: 'Jeffrey: 15 min late = 7 hours worked' },
+    { punches: ['07:09', '16:00'], late: 0, note: '9 min late is inside the grace' },
+    { punches: ['07:10', '16:00'], late: 1, note: '10 min late counts' },
+    { punches: ['07:00', '15:50'], late: 1, note: 'out 10 min early' },
+    { punches: ['07:00', '15:51'], late: 0, note: 'out 9 min early' },
+    { punches: ['07:12', '15:45'], late: 2, note: 'late and early out' },
+    { punches: ['08:20', '16:00'], late: 2, note: '1h 20m late takes the hours started' },
+    { punches: ['06:45', '16:00'], late: 0, note: 'early arrival' },
+  ])('$note', ({ punches, late }) => {
+    expect(withRule(punches).days[0].lateHours).toBe(late);
+  });
+
+  it('is off until set, so existing payrolls are unchanged', () => {
+    expect(day(['07:15', '15:30']).lateHours).toBe(0);
+  });
+
+  it('does not apply to half days or fixed-pay employees', () => {
+    expect(withRule(['07:30', '11:00']).days[0]).toMatchObject({ daysCredit: 0.5, lateHours: 0 });
+    expect(withRule(['07:30', '16:00'], { ...WORKER, payType: 'fixed' }).summary.lateHours).toBe(0);
+  });
+
+  it('is cleared by a manager override of the day', () => {
+    const card = computeTimecard({
+      employee: WORKER,
+      punches: ['2026-10-05 07:30', '2026-10-05 16:00'],
+      dateFrom: '2026-10-05',
+      dateTo: '2026-10-05',
+      rules: RULE,
+      holidays: [],
+      overrides: [{ workDate: '2026-10-05', daysCredit: 1, otHours: null, ndHours: null, reason: 'Excused' }],
+    });
+    expect(card.days[0].lateHours).toBe(0);
+    expect(card.days[0].computed.lateHours).toBe(1);
+  });
+
+  it('works across midnight for night shifts', () => {
+    const night = { ...WORKER, shift: NIGHT_SHIFT };
+    expect(withRule(['19:20', '04:00'], night).days[0].lateHours).toBe(1);
+    expect(withRule(['19:00', '03:40'], night).days[0].lateHours).toBe(1);
+  });
+
+  it('sums the period in the summary', () => {
+    const card = computeTimecard({
+      employee: WORKER,
+      punches: ['2026-10-05 07:15', '2026-10-05 16:00', '2026-10-06 07:00', '2026-10-06 15:30'],
+      dateFrom: '2026-10-05',
+      dateTo: '2026-10-06',
+      rules: RULE,
+      holidays: [],
+      overrides: [],
+    });
+    expect(card.summary.lateHours).toBe(2);
+  });
+
+  it('never takes more than a day', () => {
+    expect(lateUndertimeHours(600, 600, RULE)).toBe(8);
   });
 });

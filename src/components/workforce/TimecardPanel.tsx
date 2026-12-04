@@ -153,7 +153,8 @@ export default function TimecardPanel({ employee, day, canAdjust, onClose, onSav
 
           <section className="grid grid-cols-2 gap-2 text-sm">
             <Value label="Worked (net of break)" value={`${qty(day.workedMinutes / 60)} h`} />
-            <Value label="Late (info only)" value={`${day.lateMinutes} min`} />
+            <Value label="Late" value={`${day.lateMinutes} min`} />
+            <Value label="Late / early out" value={day.lateHours ? `−${qty(day.lateHours)} h${day.override ? '' : ' (deducted)'}` : day.computed.lateHours ? `cleared by override (was −${qty(day.computed.lateHours)} h)` : 'none'} />
             <Value label="Computed day credit" value={qty(day.computed.daysCredit)} />
             <Value label="Computed OT" value={`${qty(day.computed.otHours)} h`} />
             <Value label="Computed ND" value={`${qty(day.computed.ndHours)} h`} />

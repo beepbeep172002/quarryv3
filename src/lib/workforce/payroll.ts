@@ -5,6 +5,7 @@
  *   O.T PAY     = OT hrs x rate per hr x OT multiplier
  *   NIGHT DIF   = ND hrs x rate per hr x ND rate
  *   HOLIDAY PAY = regular holidays x rate + special worked x rate x special premium
+ *   LATE / UT   = late and early-out hours x rate per hr (taken off the total salary)
  *   NET SALARY  = total salary - C.A - charges - SSS - PhilHealth - Pag-IBIG - other
  */
 import { addDaysToDateKey } from '../date';
@@ -17,6 +18,8 @@ export interface PayInputs {
   ndHours: number;
   regHolidays: number;
   specialHolidaysWorked: number;
+  /** Hours taken off for coming in late or going out early. */
+  lateHours: number;
   caDeduction: number;
   /** Charges (cafeteria tab, etc.). */
   chargeDeduction: number;
@@ -32,6 +35,8 @@ export interface PayAmounts {
   otPay: number;
   ndPay: number;
   holidayPay: number;
+  /** Late / early-out hours x rate per hr, already taken off grossPay. */
+  lateDeduction: number;
   grossPay: number;
   totalDeductions: number;
   netPay: number;
@@ -62,7 +67,8 @@ export function computePay(inputs: PayInputs, rules: PayRules4Payroll): PayAmoun
   const otPay = round2(safe(inputs.otHours) * hourly * rules.otMultiplier);
   const ndPay = round2(safe(inputs.ndHours) * hourly * rules.ndRate);
   const holidayPay = round2(safe(inputs.regHolidays) * rate + safe(inputs.specialHolidaysWorked) * rate * rules.specialHolidayPremium);
-  const grossPay = round2(basicPay + otPay + ndPay + holidayPay);
+  const lateDeduction = round2(Math.max(0, safe(inputs.lateHours)) * hourly);
+  const grossPay = round2(basicPay + otPay + ndPay + holidayPay - lateDeduction);
   const totalDeductions = round2(
     safe(inputs.caDeduction) + safe(inputs.chargeDeduction) + safe(inputs.sss) + safe(inputs.philhealth) + safe(inputs.pagibig) + safe(inputs.otherDeductions),
   );
@@ -72,6 +78,7 @@ export function computePay(inputs: PayInputs, rules: PayRules4Payroll): PayAmoun
     otPay,
     ndPay,
     holidayPay,
+    lateDeduction,
     grossPay,
     totalDeductions,
     netPay: round2(grossPay - totalDeductions),
@@ -127,7 +134,7 @@ export function buildPayrollLine(input: {
   biometricId: string;
   payType: PayType;
   dailyRate: number | null;
-  summary: { days: number; otHours: number; ndHours: number; regHolidays: number; specialHolidaysWorked: number };
+  summary: { days: number; otHours: number; ndHours: number; regHolidays: number; specialHolidaysWorked: number; lateHours?: number };
   caBalance: number;
   caPerPayroll: number;
   /** Open charges balance (cafeteria tab, etc.). */
@@ -144,6 +151,7 @@ export function buildPayrollLine(input: {
     ndHours: input.summary.ndHours,
     regHolidays: input.summary.regHolidays,
     specialHolidaysWorked: input.summary.specialHolidaysWorked,
+    lateHours: input.summary.lateHours ?? 0,
     caDeduction: 0,
     chargeDeduction: 0,
     sss: input.kept?.sss ?? 0,
@@ -177,6 +185,7 @@ export function payrollTotals(lines: PayAmounts[]) {
     otPay: sum(line => line.otPay),
     ndPay: sum(line => line.ndPay),
     holidayPay: sum(line => line.holidayPay),
+    lateDeduction: sum(line => line.lateDeduction),
     grossPay: sum(line => line.grossPay),
     totalDeductions: sum(line => line.totalDeductions),
     netPay: sum(line => line.netPay),
@@ -202,6 +211,8 @@ export function toSavePayload(lines: PayrollLine[]) {
     nd_hours: line.ndHours,
     reg_holidays: line.regHolidays,
     special_holidays_worked: line.specialHolidaysWorked,
+    late_hours: line.lateHours,
+    late_deduction: line.lateDeduction,
     basic_pay: line.basicPay,
     ot_pay: line.otPay,
     nd_pay: line.ndPay,
@@ -226,6 +237,9 @@ export function fromSavedLine(row: {
   ca_deduction: number; sss: number; philhealth: number; pagibig: number; other_deductions: number; remarks: string;
   /** Missing on rows saved before charges existed. */
   charge_deduction?: number | null;
+  /** Missing on rows saved before the late / early-out rule existed. */
+  late_hours?: number | null;
+  late_deduction?: number | null;
 }): PayrollLine {
   const inputs: PayInputs = {
     dailyRate: Number(row.daily_rate),
@@ -234,6 +248,7 @@ export function fromSavedLine(row: {
     ndHours: Number(row.nd_hours),
     regHolidays: Number(row.reg_holidays),
     specialHolidaysWorked: Number(row.special_holidays_worked),
+    lateHours: Number(row.late_hours ?? 0),
     caDeduction: Number(row.ca_deduction),
     chargeDeduction: Number(row.charge_deduction ?? 0),
     sss: Number(row.sss),
@@ -253,6 +268,7 @@ export function fromSavedLine(row: {
     otPay: Number(row.ot_pay),
     ndPay: Number(row.nd_pay),
     holidayPay: Number(row.holiday_pay),
+    lateDeduction: Number(row.late_deduction ?? 0),
     grossPay: Number(row.gross_pay),
     totalDeductions: round2(inputs.caDeduction + inputs.chargeDeduction + inputs.sss + inputs.philhealth + inputs.pagibig + inputs.otherDeductions),
     netPay: Number(row.net_pay),
